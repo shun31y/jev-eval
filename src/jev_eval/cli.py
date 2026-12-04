@@ -26,6 +26,7 @@ def _vdb(args):
     elif args.cmd == "run":
         res = run.run(args.root, args.out, model=args.model, revision=args.model_revision, subsets=args.subsets,
                       num_frames=args.frames, video_as=args.video_as, max_pixels=args.max_pixels, device=args.device,
+                      video_cap_pixels_per_frame=not args.no_video_frame_cap,
                       limit_states=args.limit_states, resume=not args.fresh)
         print(json.dumps({k: v for k, v in res.items() if k != "metrics"}, indent=2))
         print(json.dumps(res["metrics"].get("all"), indent=2))
@@ -55,6 +56,8 @@ def main(argv=None):
     r.add_argument("--video-as", choices=["video", "images"], default="video",
                    help="video: Qwen3-VL video input with all frames; images: <=4 frames as an image sequence (model-card contract)")
     r.add_argument("--max-pixels", type=int, default=None, help="per-image pixel cap; default = processor native")
+    r.add_argument("--no-video-frame-cap", action="store_true",
+                   help="disable the qwen-vl-utils per-frame pixel cap (transformers<5.22 default behaviour)")
     r.add_argument("--device", default="cuda")
     r.add_argument("--limit-states", type=int, help="smoke test: first N states per subset")
     r.add_argument("--fresh", action="store_true", help="ignore existing results.jsonl")

@@ -7,3 +7,6 @@ runs/*
 !runs/README.md
 .pytest_cache/
 datasets
+.venv-build/
+.venv-jevalkit/
+benchmarks

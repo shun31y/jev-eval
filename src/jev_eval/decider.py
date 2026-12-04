@@ -71,6 +71,7 @@ class JevDecider:
         attn_implementation: str = "sdpa",
         max_pixels: int | None = None,
         temperature: float = 1.0,
+        video_cap_pixels_per_frame: bool = True,
     ):
         from transformers import AutoProcessor, Qwen3_5ForConditionalGeneration
 
@@ -84,6 +85,9 @@ class JevDecider:
             if hasattr(ip, "max_pixels"):
                 ip.max_pixels = int(max_pixels)
         self.max_pixels = max_pixels
+        # qwen-vl-utils reference per-frame cap (<=768 tokens/frame, share of the video budget);
+        # explicit because transformers 5.20 defaults to uncapped and flips the default in 5.22.
+        self.video_cap_pixels_per_frame = video_cap_pixels_per_frame
         self.model = Qwen3_5ForConditionalGeneration.from_pretrained(
             model, revision=revision, dtype=getattr(torch, dtype), attn_implementation=attn_implementation
         ).to(device).eval()
@@ -107,6 +111,7 @@ class JevDecider:
             "image_budget_native": self.native_image_budget,
             "image_budget_used": dict(self.processor.image_processor.size),
             "video_path": "Qwen3-VL <|video_pad|> with pre-sampled frames + VideoMetadata(fps, frames_indices) timestamps",
+            "video_cap_pixels_per_frame": self.video_cap_pixels_per_frame,
         }
 
     @torch.inference_mode()
@@ -124,6 +129,7 @@ class JevDecider:
                 for v in d.videos
             ]
             kw["do_sample_frames"] = False
+            kw["cap_pixels_per_frame"] = self.video_cap_pixels_per_frame
         inputs = self.processor(**kw)
         n_tokens = int(inputs["input_ids"].shape[1])
         image_tokens = int((inputs["input_ids"] == self.model.config.image_token_id).sum())

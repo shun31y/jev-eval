@@ -39,3 +39,10 @@ def test_summarize_hard_only_and_errors_count_wrong():
     assert s["hard_label_questions"] == 2
     assert s["accuracy"] == 0.5  # b errored -> wrong
     assert s["answered"] == 2
+
+
+def test_argmax_tie_break_matches_jevalkit():
+    from jev_eval.vdb.metrics import argmax
+
+    assert argmax({"true": 0.5, "false": 0.5}) == "false"
+    assert argmax({"c9": 0.4, "c10": 0.4, "c1": 0.2}) == "c10"

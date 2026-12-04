@@ -44,13 +44,29 @@ Protocol (dataset card) and the choices made where the card leaves room:
 | Noul | options `Yes` / `No` → `true` / `false` |
 | Score | ordered levels in their given order (never shuffled), keys `"0"…` |
 | State text | text parts of the shared-state message as `Context` (videos have none → `""`) |
-| Video | **16 uniformly sampled frames** (segment centres, PyAV), passed as a Qwen3-VL video with real-fps timestamps. The model card's contract is 0–4 images; `--video-as images` instead feeds 4 of the frames as an image sequence for an in-contract ablation |
+| Video | **16 uniformly sampled frames** (segment centres, PyAV), passed as a Qwen3-VL video with real-fps timestamps and the qwen-vl-utils per-frame pixel cap (`cap_pixels_per_frame=True`, explicit because transformers 5.20 defaults to uncapped; `--no-video-frame-cap` to disable). The model card's contract is 0–4 images; `--video-as images` instead feeds 4 of the frames as an image sequence for an in-contract ablation |
 | Images | processor-native budget (~1 MP); `--max-pixels` to change |
 | Inference | one forward per question, bs=1; media decoded once per shared state |
-| Accuracy | argmax on **hard-label** questions only (8,843 combined); errors count as wrong |
+| Accuracy | argmax on **hard-label** questions only (8,843 combined); errors count as wrong; ties broken by the lexically smallest key (JevalKit rule — bf16 letter logits give exact ties on ~4% of image questions) |
 | Probabilistic | NLL and Brier on all targets (incl. 300 soft AVA Score labels); Score: expected-level MAE and RPS; Noul: macro F1 |
 
 Outputs in `runs/vdb/<name>/`: `results.jsonl` (per question: probabilities, target, answer mass, token counts, latency), `environment.json` (model revision, protocol, versions), `scores.json` (per `subset/type`, per subset, `all/type`, `all`).
+
+### Official JevalKit path
+
+The VisualDecisionBench leaderboard ([JevalKit-Leaderboard](https://huggingface.co/spaces/Valen-Team/JevalKit-Leaderboard)) is produced by [JevalKit](https://github.com/Valen-Team/JevalKit), which has no Jev-Vision adapter. `jev_eval.jevalkit_adapter:JevVisionJK` provides one (same inference as above), and `jev_eval.jevalkit_cli` registers `Jev-Vision-2B` / `Jev-Vision-0.8B` and then runs JevalKit's own CLI, so data preparation, failure accounting and scoring are JevalKit's:
+
+```bash
+uv venv --python 3.12 .venv-jevalkit
+uv pip install --python .venv-jevalkit/bin/python --index-url https://download.pytorch.org/whl/cu128 torch torchvision
+uv pip install --python .venv-jevalkit/bin/python "jevalkit[hf,data] @ git+https://github.com/Valen-Team/JevalKit@778e277bdd8f18988b85b088c04d308fb5ec14c1" transformers==5.20.1 tqdm av
+uv pip install --python .venv-jevalkit/bin/python --no-deps -e .
+J=".venv-jevalkit/bin/python -m jev_eval.jevalkit_cli"
+$J prepare VisualDecisionBench --root work/jevalkit --source data/VisualDecisionBench
+$J run --model Jev-Vision-2B --data VisualDecisionBench_Image VisualDecisionBench_Video --root work/jevalkit --output runs/jevalkit/jev-vision-2b
+```
+
+Checked on the image subset: the prepared `VisualDecisionBench_Image` hash equals the leaderboard's `dataset_sha256` (`4db5a36b…`), predictions match `jev-eval vdb run` to <1e-7, and all metrics (accuracy, NLL, Brier, ECE, MAE, RPS) agree with `jev-eval vdb score`.
 
 ## Decision Index Vision
 
@@ -69,7 +85,9 @@ Board rules and how the engine follows them:
 * **Image budget 1.6 MP.** Images are resized with the kit's own resizer to ≤ 1,638,400 px and the processor's ~1 MP author cap is lifted to 1.6 MP, as the board requires.
 * MMMU-Pro vision rows have their options inside the image; the letters are passed as option texts (`A. A`, …).
 * At most 4 images per row (model contract); BLINK uses at most 4, so no row is affected.
-* **Mind2Web font.** Without Arial Bold the box labels are drawn with a fallback font, `vision verify` flags Mind2Web, and the script continues with `--no-verify`; note this next to the scores.
+* **Byte-identical suite.** Build with **Pillow 12.3.0** (Pillow 13 re-encodes the >4096 px InfographicVQA/CORD images differently) and **macOS Arial Bold** (`/System/Library/Fonts/Supplemental/Arial Bold.ttf`, copied from a Mac; not redistributed here) for the Mind2Web box labels. With both, all 12 source sets verify. A separate build venv keeps Pillow pinned without touching the eval env:
+  `uv venv .venv-build && uv pip install --python .venv-build/bin/python pillow==12.3.0 "decision-index[vision] @ git+https://github.com/apolinario/decision-index@25c6ec7b6b5f44a216c63c3a700de3a9c6d6699d"`
+  Without Arial Bold, `vision verify` flags Mind2Web and the script continues with `--no-verify`; note this next to the scores.
 
 ## Comparing runs
 

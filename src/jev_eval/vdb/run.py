@@ -38,7 +38,7 @@ def build_inputs(record, root: Path, num_frames: int, video_as: str, max_pixels:
 
 
 def run(root, out_dir, model="IntelligenceLab/Jev-Vision-2B", revision=None, subsets=data.SUBSETS, num_frames=16,
-        video_as="video", max_pixels=None, noul_options=data.DEFAULT_NOUL_OPTIONS, device="cuda",
+        video_as="video", max_pixels=None, video_cap_pixels_per_frame=True, noul_options=data.DEFAULT_NOUL_OPTIONS, device="cuda",
         limit_states=None, resume=True):
     root, out = Path(root), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -62,7 +62,8 @@ def run(root, out_dir, model="IntelligenceLab/Jev-Vision-2B", revision=None, sub
                 done.add(r["uid"])
 
     t0 = time.perf_counter()
-    decider = JevDecider(model=model, revision=revision, device=device, max_pixels=max_pixels)
+    decider = JevDecider(model=model, revision=revision, device=device, max_pixels=max_pixels,
+                         video_cap_pixels_per_frame=video_cap_pixels_per_frame)
     env = {
         "benchmark": data.REPO_ID,
         "dataset_root": str(root),
@@ -71,6 +72,7 @@ def run(root, out_dir, model="IntelligenceLab/Jev-Vision-2B", revision=None, sub
         "protocol": {
             "video_frames": num_frames,
             "video_as": video_as,
+            "video_cap_pixels_per_frame": video_cap_pixels_per_frame,
             "frame_sampling": "uniform segment centres over all decoded frames (PyAV)",
             "image_max_pixels": max_pixels or "processor native",
             "noul_options": list(noul_options),

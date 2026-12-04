@@ -46,7 +46,9 @@ def rps(p: dict, t: dict) -> float:
 
 
 def argmax(d: dict) -> str:
-    return max(d, key=d.get)
+    # JevalKit rule: highest probability, ties broken by the lexically smallest key
+    # (bf16 letter logits make exact ties common, ~4% of image questions).
+    return min(d, key=lambda k: (-d[k], k))
 
 
 def macro_f1(pairs: list[tuple[str, str | None]], labels=("true", "false")) -> float:
