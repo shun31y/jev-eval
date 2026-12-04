@@ -19,6 +19,17 @@ for size in ("0.8B", "2B"):
         requirements="jevalkit[hf]; jev-eval (this repo); transformers 5.20.1",
     )
 
+register(
+    "DJev-v10-step160",
+    "DJev",
+    "jev_eval.jevalkit_djev:DJevSystemOne",
+    "snowicarus/diffusiongemma-26b-djev-v10-step160",
+    "https://huggingface.co/snowicarus/diffusiongemma-26b-djev-v10-step160",
+    options={"endpoint_env": "DJEV_ENDPOINT", "token_env": "DJEV_API_KEY"},
+    transport="http",
+    requirements="vLLM 0.34.0 serve + structured_diffusion/structured_server.py; DJEV_ENDPOINT (full /v1/systemone URL)",
+)
+
 
 def main():
     from jevalkit.cli import main as jeval_main

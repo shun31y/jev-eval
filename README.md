@@ -68,6 +68,21 @@ $J run --model Jev-Vision-2B --data VisualDecisionBench_Image VisualDecisionBenc
 
 Checked on the image subset: the prepared `VisualDecisionBench_Image` hash equals the leaderboard's `dataset_sha256` (`4db5a36b…`), predictions match `jev-eval vdb run` to <1e-7, and all metrics (accuracy, NLL, Brier, ECE, MAE, RPS) agree with `jev-eval vdb score`.
 
+### Other models through JevalKit: DJev
+
+`DJev-v10-step160` ([snowicarus/diffusiongemma-26b-djev-v10-step160](https://huggingface.co/snowicarus/diffusiongemma-26b-djev-v10-step160), DiffusionGemma-26B-A4B) is registered by `jev_eval.jevalkit_cli` with `jev_eval.jevalkit_djev:DJevSystemOne`, a JevalKit HTTP adapter for a Jev `/v1/systemone` endpoint. The card's own Turbo-dLLM runtime is not public, so it is served with vLLM v0.34.0 and the structured-read example server of vLLM PR #57250 (`scripts/serve_djev.sh`, canvas 64, localhost only) at the card's operating point `think=0, samples=4`. Whole shared-state requests are sent; the server chunks questions over the canvas. Videos are sent as 16 uniform frames in the `images` array (no native video path; the fine-tune is text-only), so image/video results are outside the card's evaluated setting.
+
+```bash
+uv python install 3.12   # vLLM's Triton needs Python headers; the system python3.12 has none
+uv venv --python "$(uv python find --python-preference only-managed 3.12)" .venv-vllm
+uv pip install --python .venv-vllm/bin/python vllm==0.34.0 pybase64
+CUDA_VISIBLE_DEVICES=0 scripts/serve_djev.sh
+DJEV_ENDPOINT=http://127.0.0.1:8011/v1/systemone $J run --model DJev-v10-step160 \
+  --data VisualDecisionBench_Image VisualDecisionBench_Video --root work/jevalkit --output runs/jevalkit/djev-v10-step160
+```
+
+Model checkpoints are kept on SSD: set `HF_HUB_CACHE=/mnt/ssd2/shun/hf-cache/hub` (or your own) for every command.
+
 ## Decision Index Vision
 
 ```bash
