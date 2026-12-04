@@ -81,6 +81,19 @@ DJEV_ENDPOINT=http://127.0.0.1:8011/v1/systemone $J run --model DJev-v10-step160
   --data VisualDecisionBench_Image VisualDecisionBench_Video --root work/jevalkit --output runs/jevalkit/djev-v10-step160
 ```
 
+### Other models through JevalKit: Intern-Decision-2B
+
+Images use JevalKit's own `Intern-Decision-2B` adapter (author `inference.py`, one forward). JevalKit needs the checkpoint as real files, not HF-cache symlinks, so download with `hf download internlm/Intern-Decision-2B --local-dir /mnt/ssd2/shun/models/Intern-Decision-2B`. With transformers 5.20.1 (the author pins 5.14.1, which runs ~30x slower here) the image result reproduces the leaderboard exactly (accuracy 0.7647, choice 0.789 / noul 0.753 / score 0.520).
+
+The official adapter marks video unsupported. `Intern-Decision-2B-frames` (`jev_eval.jevalkit_intern:InternDecisionFrames`) is an extension that sends 8 uniform frames (≤ 0.4 MP each) as images and splits states with more than 16 questions into consecutive requests. Its video numbers are therefore not comparable to 16-frame runs or to an official result.
+
+```bash
+$J run --model Intern-Decision-2B --data VisualDecisionBench_Image --root work/jevalkit \
+  --output runs/jevalkit/intern-decision-2b --option model=/mnt/ssd2/shun/models/Intern-Decision-2B
+$J run --model Intern-Decision-2B-frames --data VisualDecisionBench_Video --root work/jevalkit \
+  --output runs/jevalkit/intern-decision-2b --option model=/mnt/ssd2/shun/models/Intern-Decision-2B
+```
+
 Model checkpoints are kept on SSD: set `HF_HUB_CACHE=/mnt/ssd2/shun/hf-cache/hub` (or your own) for every command.
 
 ## Decision Index Vision

@@ -30,6 +30,15 @@ register(
     requirements="vLLM 0.34.0 serve + structured_diffusion/structured_server.py; DJEV_ENDPOINT (full /v1/systemone URL)",
 )
 
+register(
+    "Intern-Decision-2B-frames",
+    "Intern-Decision",
+    "jev_eval.jevalkit_intern:InternDecisionFrames",
+    "internlm/Intern-Decision-2B",
+    "https://github.com/InternLM/Intern-Decision",
+    requirements="Python 3.12+; author requirements.txt (torch 2.9.1, transformers 5.14.1); jev-eval",
+)
+
 
 def main():
     from jevalkit.cli import main as jeval_main
