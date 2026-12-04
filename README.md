@@ -1,0 +1,84 @@
+# jev-eval
+
+Quantitative evaluation harness for Jev-style visual decision models on two benchmarks:
+
+| Benchmark | What | How it is run here |
+|---|---|---|
+| **Decision Index Vision** (public, edition 0.3) — [leaderboard](https://huggingface.co/spaces/multimodalart/jev-decision-index) | 11 public vision benchmarks (CV-Bench, BLINK, RealWorldQA, CharXiv, InfographicVQA, Mind2Web, Winoground, KIE, Hateful Memes, R-Bench-M, MMMU-Pro vision), 12,210 lettered multiple-choice rows, chance-corrected weighted index | Official kit [`apolinario/decision-index`](https://github.com/apolinario/decision-index) @ `25c6ec7`, with a Jev engine plugged in (`jev_eval.di.engine:JevVisionEngine`) |
+| **VisualDecisionBench** — [dataset](https://huggingface.co/datasets/Valen-Team/VisualDecisionBench) | 9,143 Choice / Noul / Score questions over 1,696 shared image & video states | `jev-eval vdb` (this repo), following the dataset card's protocol |
+
+Baseline model: [`IntelligenceLab/Jev-Vision-2B`](https://huggingface.co/IntelligenceLab/Jev-Vision-2B) (Qwen3.5-2B full fine-tune).
+
+## Install
+
+```bash
+uv venv --python 3.12 && source .venv/bin/activate
+uv pip install --index-url https://download.pytorch.org/whl/cu128 torch torchvision   # Blackwell needs cu128+
+uv pip install -e '.[di,dev]'
+# optional, faster Gated DeltaNet kernels: flash-linear-attention, causal-conv1d
+pytest -q
+```
+
+## How the model is queried
+
+`jev_eval.decider.JevDecider` reproduces the model card's direct-inference recipe exactly:
+system prompt, `Context: <json state>`, `Question:`, lettered catalog `A. … B. …`,
+`Answer with one option letter only.`, thinking disabled, assistant prefix `Answer:\n`,
+and one forward pass whose next-token logits over the declared letters are softmaxed into option probabilities.
+`answer_mass` (share of vocabulary mass on the declared letters) is logged per question.
+
+## VisualDecisionBench
+
+```bash
+jev-eval vdb download --root data/VisualDecisionBench        # ~630 MB, every media sha256 verified
+jev-eval vdb run --root data/VisualDecisionBench --out runs/vdb/jev-vision-2b
+jev-eval vdb run ... --limit-states 2                         # smoke test
+jev-eval vdb score --out runs/vdb/jev-vision-2b               # rescore results.jsonl
+```
+
+Protocol (dataset card) and the choices made where the card leaves room:
+
+| Item | Setting |
+|---|---|
+| Choice | original option order, criteria texts as options; probabilities mapped back to criteria keys |
+| Noul | options `Yes` / `No` → `true` / `false` |
+| Score | ordered levels in their given order (never shuffled), keys `"0"…` |
+| State text | text parts of the shared-state message as `Context` (videos have none → `""`) |
+| Video | **16 uniformly sampled frames** (segment centres, PyAV), passed as a Qwen3-VL video with real-fps timestamps. The model card's contract is 0–4 images; `--video-as images` instead feeds 4 of the frames as an image sequence for an in-contract ablation |
+| Images | processor-native budget (~1 MP); `--max-pixels` to change |
+| Inference | one forward per question, bs=1; media decoded once per shared state |
+| Accuracy | argmax on **hard-label** questions only (8,843 combined); errors count as wrong |
+| Probabilistic | NLL and Brier on all targets (incl. 300 soft AVA Score labels); Score: expected-level MAE and RPS; Noul: macro F1 |
+
+Outputs in `runs/vdb/<name>/`: `results.jsonl` (per question: probabilities, target, answer mass, token counts, latency), `environment.json` (model revision, protocol, versions), `scores.json` (per `subset/type`, per subset, `all/type`, `all`).
+
+## Decision Index Vision
+
+```bash
+hf auth login                      # Winoground is gated: accept its terms on the Hub first
+export DECISION_INDEX_FONT=/path/to/Arial\ Bold.ttf   # for byte-identical Mind2Web rows (see below)
+CUDA_VISIBLE_DEVICES=0 scripts/run_di_vision.sh IntelligenceLab/Jev-Vision-2B
+LIMIT=20 scripts/run_di_vision.sh                     # smoke test
+```
+
+The script rebuilds the public suite from the pinned sources (the suite is not redistributable), verifies it, then runs `decision-index vision pipeline` with the Jev engine. Scores land in `runs/di-vision/<name>/vision-scores.json`; `public_vision_index` is the board's public index. The board's **Full** score also includes a private half that only the maintainers can run.
+
+Board rules and how the engine follows them:
+
+* **Native prompt/readout, no prompt tuning.** The Jev card prompt is used for every row. The row-level `readout` prefix (`The answer is (` for R-Bench-M / MMMU-Pro), which the kit's `vllm-vl` engine applies to stock VLMs, is not applied.
+* **Image budget 1.6 MP.** Images are resized with the kit's own resizer to ≤ 1,638,400 px and the processor's ~1 MP author cap is lifted to 1.6 MP, as the board requires.
+* MMMU-Pro vision rows have their options inside the image; the letters are passed as option texts (`A. A`, …).
+* At most 4 images per row (model contract); BLINK uses at most 4, so no row is affected.
+* **Mind2Web font.** Without Arial Bold the box labels are drawn with a fallback font, `vision verify` flags Mind2Web, and the script continues with `--no-verify`; note this next to the scores.
+
+## Comparing runs
+
+```bash
+jev-eval report runs/vdb/* runs/di-vision/*     # markdown tables
+```
+
+## Caveats
+
+* **Contamination**: the Jev-Vision-2B card states that Mind2Web-derived rows were in its training data, so treat its Decision Index Mind2Web score as in-distribution, not generalization.
+* Video input with 16 frames is outside the card's documented 0–4 image contract (see `--video-as`).
+* Latency figures are from transformers bs=1 and not comparable to the board's vLLM / hosted-API timings.
